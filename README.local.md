@@ -16,7 +16,19 @@ sudo systemctl restart comfyui.service     # 重启（改完 start_comfyui.sh �
 journalctl -u comfyui.service -f           # 服务的标准输出（启动日志、报错栈）
 ```
 
-应用日志：
+### 查看日志
+
+> ⚠️ **不要加 `--user`**。ComfyUI 已经改为系统级服务，日志在**系统日志**里。`journalctl --user -u comfyui.service` 查的是用户日志，那里只有 2026-09-15 16:53 切换之前 user 级服务留下的旧记录，看不到新日志。当前用户在 `adm` 组里，查看系统日志不需要 sudo。
+
+```bash
+journalctl -u comfyui.service -f                              # 实时查看服务日志（启动信息、报错栈）
+journalctl -u comfyui.service -b --no-pager | tail -50        # 本次开机以来最后 50 行
+journalctl -u comfyui.service --since "10 min ago"            # 最近 10 分钟
+journalctl -u comfyui.service -f | grep -iE 'sage|Traceback|error|it\]'   # 跑工作流时只看加速、报错和采样速度
+journalctl -u comfyui.service | grep -E 'Started|Stopped|Main process exited|Failed with result'   # 启动、停止、异常退出记录
+```
+
+ComfyUI 自己写的应用日志，内容和上面基本一样，不受 systemd 影响，手动前台启动时也会写：
 
 ```bash
 tail -f /mnt/data/ComfyUI/user/comfyui.log
@@ -144,7 +156,7 @@ systemctl is-enabled comfyui.service          # 应显示 enabled（系统级服
 - **现象**：`minimax_h3_director_加速版_优化` 文生视频刚开始采样，ComfyUI 就突然消失，服务 30 秒后自动重启；htop 里多个核跑满。重装系统前在 20G 内存的虚拟机里能正常跑完。
 - **是谁结束的进程**：操作系统里的 **systemd-oomd**，不是 ComfyUI 自己崩溃。
   - `journalctl -u systemd-oomd`：`Killed .../comfyui.service due to memory pressure ... being 85.51% > 50.00% for > 20s`
-  - `journalctl --user -u comfyui.service`：`code=killed, status=9/KILL`，`Failed with result 'oom-kill'`
+  - `journalctl --user -u comfyui.service`（当时还是 user 级服务，现在要用 `journalctl -u comfyui.service`）：`code=killed, status=9/KILL`，`Failed with result 'oom-kill'`
   - 内核日志里没有 OOM 记录，swap 只用了 0.5G：内存并没有真正耗尽，而是一直在回收，被判定为卡死
   - Ubuntu 默认给 `user@.service` 设置了 `ManagedOOMMemoryPressure=kill`，阈值 50%、持续 20 秒（`/usr/lib/systemd/system/user@.service.d/10-oomd-user-service-defaults.conf`）
 - **根因**：ComfyUI 的锁页内存上限公式 `comfy/model_management.py:1604`：
