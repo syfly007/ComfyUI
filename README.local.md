@@ -102,6 +102,23 @@ systemctl is-enabled comfyui.service          # 应显示 enabled（系统级服
 
 监听 `0.0.0.0:8189`，同网段设备可通过主机 IP 访问，例如 `http://192.168.99.123:8189`（IP 可能变化，以实际为准）。
 
+## ComfyUI-Manager 安全设置（局域网安装插件）
+
+- **配置文件**：`/mnt/data/ComfyUI/user/__manager/config.ini`。修改后必须重启 ComfyUI，Manager 只在启动时读一次并缓存。
+- **现状（2026-09-15）**：`network_mode = personal_cloud`，`security_level = normal`，`allow_git_url_install = False`，`allow_pip_install = False`。
+- **为什么要改**：ComfyUI 监听 `0.0.0.0`（局域网访问），Manager 不把它当作本机访问。在 `network_mode = public` 时，安装插件这类 `middle+` 级别的操作会被拦截，日志报：
+  `ERROR: To use this action, security_level must be 'normal or below', and network_mode must be set to 'personal_cloud'`
+  判断逻辑在 `.venv/.../comfyui_manager/glob/utils/security_utils.py` 的 `is_allowed_security_level()`：只有本机监听，或者 `personal_cloud` 模式，才放行 `middle+` 操作。
+- **放开了什么**：局域网内能打开 `http://<主机IP>:8189` 的人，都可以通过 Manager 安装、更新插件市场里登记过的插件。
+- **仍然禁止的**：从任意 git URL 安装（`allow_git_url_install = False`）、安装任意 pip 包（`allow_pip_install = False`）。
+- ⚠️ ComfyUI 本身没有认证。装插件等于在这台机器上运行第三方代码，**只在可信的局域网里使用**。
+- **恢复成默认的严格模式**：
+  ```bash
+  cp /mnt/data/ComfyUI/user/__manager/config.ini.bak.20260915224813 /mnt/data/ComfyUI/user/__manager/config.ini
+  sudo systemctl restart comfyui.service
+  ```
+- 用 Manager 装插件依赖时，要留意别把 `sageattention` 装回 PyPI 上的 1.0.6，见上文"SageAttention 2.2.0"。
+
 ## 和 ollama 共用显存
 
 本机的 ollama 服务（说明见 `/mnt/data/ollama/README.md`）和 ComfyUI 共用这块 24G 显存。跑 H3 这类大模型前，先执行 `ollama ps` 确认 ollama 没有加载模型，有的话用 `ollama stop <模型名>` 卸载。
