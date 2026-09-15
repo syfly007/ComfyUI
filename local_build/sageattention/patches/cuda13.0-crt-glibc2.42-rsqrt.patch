@@ -1,0 +1,46 @@
+--- crt/math_functions.h.orig	2026-09-15 17:44:49.511092546 +0800
++++ crt/math_functions.h	2026-09-15 17:45:13.793758621 +0800
+@@ -120,15 +120,24 @@
+ 
+ #if defined(__GNUC__) && !defined(__ANDROID__) && !defined(__QNX__) && !defined(__APPLE__) && !defined(__HORIZON__)
+ #  include <features.h> /* For GLIBC macros */
+-#  if __GNUC_PREREQ(2,41) && (__GLIBC_USE_ISOC23 || defined(__STDC_WANT_IEC_60559_FUNCS_EXT__))
++#  if __GLIBC_PREREQ(2,41) && (__GLIBC_USE_ISOC23 || defined(__STDC_WANT_IEC_60559_FUNCS_EXT__))
+ #    define __NV_GLIBC_PROVIDES_IEC_60559_FUNCS 1
+ #  else
+ #    define __NV_GLIBC_PROVIDES_IEC_60559_FUNCS 0
+ #  endif
++# if __GLIBC_PREREQ(2,42)
++#    define _NV_GLIBC_VERSION_GE_2_42 1
++# endif
+ #else
+ #  define __NV_GLIBC_PROVIDES_IEC_60559_FUNCS 0
+ #endif
+ 
++#if defined(_NV_GLIBC_VERSION_GE_2_42)
++# define _NV_RSQRT_SPECIFIER noexcept(true)
++#else
++# define _NV_RSQRT_SPECIFIER
++#endif
++
+ /*******************************************************************************
+ *                                                                              *
+ *                                                                              *
+@@ -626,7 +635,7 @@
+  *
+  * \note_accuracy_double
+  */
+-extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ double                 rsqrt(double x);
++extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ double                 rsqrt(double x) _NV_RSQRT_SPECIFIER;
+ 
+ /**
+  * \ingroup CUDA_MATH_SINGLE
+@@ -650,7 +659,7 @@
+  *
+  * \note_accuracy_single
+  */
+-extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ float                  rsqrtf(float x);
++extern __DEVICE_FUNCTIONS_DECL__ __device_builtin__ float                  rsqrtf(float x) _NV_RSQRT_SPECIFIER;
+ 
+ #if defined(__QNX__) && !defined(_LIBCPP_VERSION)
+ namespace std {

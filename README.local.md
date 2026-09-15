@@ -114,6 +114,29 @@ systemctl is-enabled comfyui.service          # 应显示 enabled（系统级服
   - 所以 `uv pip check` 会报一条 "scenedetect requires opencv-python"，这是预期的，功能正常
 - 检查依赖的方法：`uv pip check --python .venv/bin/python`，再加上对照 `requirements.txt` 和各插件目录下的 `requirements.txt`。
 
+### SageAttention 2.2.0（源码编译，2026-09-15）
+
+- **为什么要自己编译**：KJNodes 的 `MiniMax H3 Mem Eff Sage Attention Patch` 需要 SageAttention **2.x** 的 CUDA 算子（`per_warp_int8_cuda`、`get_cuda_arch_versions` 等）。但 **PyPI 上的 `sageattention` 最高只有 1.0.6**（纯 Triton 的 v1），`pip install sageattention` 装上的一直是 v1，节点就会报 "sageattention is not new enough version"。官方文档推荐的 `woct0rdho/SageAttention` 只提供 Windows wheel。
+- **当前安装**：`sageattention 2.2.0`，由 `local_build/sageattention/build_sageattention.sh` 针对本机编译（torch 2.14.0+cu130、sm86）。
+  - wheel 备份：`local_build/sageattention/wheels/`（不进 git，已写入 `.git/info/exclude`）
+  - 验证结果：和 PyTorch SDPA 的输出余弦相似度 0.99991（fp16/bf16）；16k token × 40 头注意力 65.7ms → 35.8ms
+- **编译不需要系统 CUDA toolkit，也不需要 sudo**：用 `.venv` 里 torch 自带的 nvcc 13.0.88，缺的组件下载到临时目录。脚本处理了 4 个问题，详见脚本开头的注释：
+  1. SageAttention 的 `setup.py` 写死了 `-std=c++17`，torch 2.14 需要 C++20
+  2. pip 版 CUDA 缺少 CCCL 头文件（`<nv/target>`）
+  3. `.venv` 里的 `nvidia-nvvm`、`nvidia-cuda-crt` 是 13.4，和 nvcc 13.0 不配套
+  4. CUDA 13.0 CRT 头文件和 glibc 2.43 的 `rsqrt` 声明冲突（移植了 NVIDIA 13.4 的修复）
+- **重新编译 / 重新安装**（升级 torch、重建 venv、换显卡之后需要做）：
+  ```bash
+  bash /mnt/data/ComfyUI/local_build/sageattention/build_sageattention.sh          # 约 3~5 分钟
+  uv pip install --python /mnt/data/ComfyUI/.venv/bin/python --no-deps --reinstall \
+      /mnt/data/ComfyUI/local_build/sageattention/wheels/sageattention-2.2.0-cp312-cp312-linux_x86_64.whl
+  sudo systemctl restart comfyui.service
+  ```
+  - 只是重建 venv、torch 版本没变，可以直接安装 `wheels/` 里已有的 wheel，不用重新编译。
+  - **torch 版本变了必须重新编译**，C++ 扩展和 torch 的 ABI 是绑定的。
+  - 换成其他架构的显卡时，设置 `TORCH_CUDA_ARCH_LIST`，比如 4090 用 `8.9`。
+- **注意**：以后不要用 `pip/uv pip install sageattention` 升级它，会被 PyPI 上的 1.0.6 覆盖掉。用 Manager 安装插件依赖时也要留意这一点。
+
 ## 故障记录
 
 ### 2026-09-15 H3 工作流跑到采样阶段进程被杀、服务自动重启
