@@ -1,0 +1,12 @@
+// polkit 规则：允许 syfly007 不用 sudo 启停 comfyui.service（只放行这一个服务的 start/stop/restart）
+// 由 install_comfyui_service.sh 安装到 /etc/polkit-1/rules.d/50-comfyui.rules
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "comfyui.service" &&
+        subject.user == "syfly007") {
+        var verb = action.lookup("verb");
+        if (verb == "start" || verb == "stop" || verb == "restart") {
+            return polkit.Result.YES;
+        }
+    }
+});

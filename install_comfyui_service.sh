@@ -50,6 +50,8 @@ if [ -f "$DST" ] && ! cmp -s "$SRC" "$DST"; then
     echo "   已备份旧单元：$DST.bak.$TS"
 fi
 install -m 644 -o root -g root "$SRC" "$DST"
+# polkit 规则：让 syfly007 用 comfy 命令启停服务时不需要 sudo
+install -m 644 -o root -g root /mnt/data/ComfyUI/local_service/comfyui.rules /etc/polkit-1/rules.d/50-comfyui.rules
 systemd-analyze verify "$DST"
 systemctl daemon-reload
 systemctl enable comfyui.service
